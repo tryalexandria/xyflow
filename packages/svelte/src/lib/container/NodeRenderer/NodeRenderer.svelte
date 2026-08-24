@@ -22,13 +22,14 @@
     nodeClickDistance?: number;
   } & NodeEvents<NodeType> = $props();
 
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const updates = new Map();
+  let frame: number | null = null;
+
   const resizeObserver: ResizeObserver | null =
     typeof ResizeObserver === 'undefined'
       ? null
       : new ResizeObserver((entries: ResizeObserverEntry[]) => {
-          // eslint-disable-next-line svelte/prefer-svelte-reactivity
-          const updates = new Map();
-
           entries.forEach((entry: ResizeObserverEntry) => {
             const id = entry.target.getAttribute('data-id') as string;
 
@@ -39,10 +40,22 @@
             });
           });
 
-          store.updateNodeInternals(updates);
+          // Defer the store write to the next frame. A synchronous write can
+          // change layout during the observer callback, which makes the browser
+          // drop notifications and log a "ResizeObserver loop" warning.
+          if (frame === null) {
+            frame = requestAnimationFrame(() => {
+              frame = null;
+              store.updateNodeInternals(updates);
+              updates.clear();
+            });
+          }
         });
 
   onDestroy(() => {
+    if (frame !== null) {
+      cancelAnimationFrame(frame);
+    }
     resizeObserver?.disconnect();
   });
 </script>
