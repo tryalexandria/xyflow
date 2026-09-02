@@ -13,8 +13,10 @@ export function useResizeObserver() {
       return null;
     }
 
+    const updates = new Map<string, InternalNodeUpdate>();
+    let frame: number | null = null;
+
     return new ResizeObserver((entries: ResizeObserverEntry[]) => {
-      const updates = new Map<string, InternalNodeUpdate>();
       entries.forEach((entry: ResizeObserverEntry) => {
         const id = entry.target.getAttribute('data-id') as string;
         updates.set(id, {
@@ -24,7 +26,16 @@ export function useResizeObserver() {
         });
       });
 
-      updateNodeInternals(updates);
+      // Defer the store write to the next frame. A synchronous write can change
+      // layout during the observer callback, which makes the browser drop
+      // notifications and log a "ResizeObserver loop" warning.
+      if (frame === null) {
+        frame = requestAnimationFrame(() => {
+          frame = null;
+          updateNodeInternals(updates);
+          updates.clear();
+        });
+      }
     });
   });
 

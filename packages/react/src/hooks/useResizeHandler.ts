@@ -22,14 +22,27 @@ export function useResizeHandler(domNode: MutableRefObject<HTMLDivElement | null
         store.getState().onError?.('004', errorMessages['error004']());
       }
 
-      store.setState({ width: size.width || 500, height: size.height || 500 });
+      const nextWidth = size.width || 500;
+      const nextHeight = size.height || 500;
+      const { width, height } = store.getState();
+
+      // Skip the write when nothing changed, so the observer does not keep
+      // dirtying the store on every notification.
+      if (nextWidth === width && nextHeight === height) {
+        return;
+      }
+
+      store.setState({ width: nextWidth, height: nextHeight });
     };
 
     if (domNode.current) {
       updateDimensions();
       window.addEventListener('resize', updateDimensions);
 
-      const resizeObserver = new ResizeObserver(() => updateDimensions());
+      // Defer the store write to the next frame. A synchronous write can change
+      // layout during the observer callback, which makes the browser drop
+      // notifications and log a "ResizeObserver loop" warning.
+      const resizeObserver = new ResizeObserver(() => requestAnimationFrame(updateDimensions));
       resizeObserver.observe(domNode.current);
 
       return () => {
